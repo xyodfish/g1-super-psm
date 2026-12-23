@@ -1,18 +1,64 @@
+<p align="center">
+  <a href="README.md"><strong>English</strong></a> &nbsp;·&nbsp; <strong>🌏 简体中文</strong>
+</p>
+
 [![G1 Super PSM · 点击观看完整演示](media/cover.png)](https://github.com/xyodfish/g1-super-psm/raw/refs/heads/main/media/g1-super-psm.mp4)
+
+<p align="center">
+  <a href="https://github.com/xyodfish/g1-super-psm/raw/refs/heads/main/media/g1-super-psm.mp4"><strong>▶ 看 20 秒正片</strong></a> &nbsp;·&nbsp;
+  <a href="models/11300">下载权重</a> &nbsp;·&nbsp;
+  <a href="#用-cpu-跑一次">自己跑跑</a> &nbsp;·&nbsp;
+  <a href="docs/psm_g1.md">训练笔记</a>
+</p>
 
 # G1 Super PSM
 
-[English](README.md) · [完整演示 · 1080p / 50 帧](https://github.com/xyodfish/g1-super-psm/raw/refs/heads/main/media/g1-super-psm.mp4) · [推荐权重](models/11300) · [导出与渲染](docs/reproduce.md) · [训练笔记](docs/psm_g1.md)
+**「G1，走自然点，没人看你。」**
 
-给宇树 G1 一组前进、横移和转向速度指令，控制器每 20 毫秒输出 29 个关节的位置目标。训练时，世界模型负责预测动作后果，冻结的 PSM 风格预测器给出步态和上身姿态参考。部署时只运行一个 ONNX 控制器。
+*摄影师默默打开了第二台摄像机。*
 
-![同一段直行步态，正面与侧面同步播放](media/stride.gif)
+![同一段直行步态的正面与侧面，两个机位同步播放](media/stride.gif)
 
-*同一次仿真的正面与侧面，指令速度为 1.05 m/s，画面覆盖四个步态周期。地上的彩色线条是骨盆运动轨迹。*
+一台宇树 G1，两个机位，四个步态周期。指令速度是 **1.05 m/s**。盯住一只脚，就能从两个角度看它怎么落地。地上的橙线画出了骨盆走过的路线。
+
+G1 Super PSM 是一套在 MuJoCo 里训练的 G1 速度跟踪控制器。训练时，世界模型预测迈出这一步会发生什么，PSM（Predictive Style Matching）提供步态和姿态参考。轮到 G1 自己走，一个 ONNX 控制器每 **20 毫秒**就能给出 29 个关节的位置目标。
+
+## 🎬 先别划走，看它怎么刹车
+
+在[完整演示 · 1080p / 50 帧](https://github.com/xyodfish/g1-super-psm/raw/refs/heads/main/media/g1-super-psm.mp4)里，**11300** 版控制器连续运行了 1,000 个控制步，中途没有重置。图里的虚线是指令，实线是最近 0.2 秒的实测均值。
+
+| 时间 | 导演喊了什么 | 看哪里 |
+| --- | --- | --- |
+| **0.60 秒** | 「先慢慢走。」 | 从 0.55 m/s 起步，3.20 秒时提速到 1.05 m/s。 |
+| **6.80 秒** | 「左转！对，你的左边。」 | 读数切换到偏航角速度。10.60 秒时，指令又变成右转。 |
+| **14.40 秒** | 「往前走，假装刚才没绕路。」 | 画面切回前向速度，目标是 0.95 m/s。 |
+| **17.60 秒** | 「停！」 | 指令瞬间归零。这时请盯住它的脚。 |
+
+**来猜一下** 🧐 从喊停到片尾，G1 的骨盆在水平方向上挪了多远？
+
+**A** · 8 厘米 &nbsp;&nbsp; **B** · 37 厘米 &nbsp;&nbsp; **C** · 82 厘米
+
+<details>
+<summary><strong>点开公布答案</strong></summary>
+
+**选 B，约 37 厘米。** 这段仿真里，骨盆在 17.60 秒和 20.00 秒的两个位置投影到地面后，相距 36.9 厘米。
+
+想自己当回裁判？跑完下面的演示，在仓库根目录执行这段 Python 就能复算。
+
+```python
+import numpy as np
+
+with np.load("artifacts/walk/trace.npz") as trace:
+    xy = trace["qpos"][:, :2]
+    stop = np.flatnonzero(trace["segment"] == 6)[0]
+    print(f"{100 * np.linalg.norm(xy[-1] - xy[stop - 1]):.1f} cm")
+```
+
+</details>
 
 ## 用 CPU 跑一次
 
-在 Linux 上使用 Python 3.11。首次运行会从 mjlab 构建 G1 平地场景。回放无需显卡，也无需单独下载风格预测器。
+准备好 Linux 和 Python 3.11 就能开走。首次运行会从 mjlab 构建 G1 平地场景。回放用 CPU 即可，训练用的风格预测器也可以先不下载。
 
 ```bash
 git clone https://github.com/xyodfish/g1-super-psm.git
@@ -24,28 +70,26 @@ export PYTHONPATH="$PWD/src"
 python tools/showcase.py --output artifacts/walk
 ```
 
-脚本用 ONNX Runtime 在 MuJoCo 中闭环控制 G1，保存场景、轨迹和误差报告。每次录制请指定新目录。只看指标时可以省略 `--output`。运行 `python tools/showcase.py --version 10900` 可用上一版控制器走同一条路线。
+脚本会保存轨迹、场景和误差报告。每次录制请指定新目录。只看指标可以省略 `--output`。想让上一版也走一遍？运行 `python tools/showcase.py --version 10900`。
 
-## 看懂这段演示
+## 🧠 G1 学走路时的三个问题
 
-[正片](media/g1-super-psm.mp4)记录了 11300 版连续 1,000 个控制步。G1 从静止起步，先以 0.55 m/s 行走，再加速至 1.05 m/s。随后以 0.72 m/s 左转、右转，恢复 0.95 m/s 直行，最后接收停车指令。
+- **这一步迈出去，会发生什么？** [世界模型](src/instanttrack/psm/learning.py)从仿真中学习身体运动和足部接触。训练时，策略通过最多 32 步的可微预测，直接优化速度跟踪、落脚冲击、滑脚、姿态和平衡，不使用 PPO。
+- **手往哪儿放？** 冻结的 [PSM 风格预测器](src/instanttrack/psm/style.py)读取过去 25 帧的下肢运动和当前指令，为上身动作和步态提供参考。
+- **学会了能自己走吗？** 能。策略只用自己的 10 帧观测历史和目标。[集成控制器](models/11300/g1_control.onnx)带航向反馈和停车处理，[纯策略](models/11300/g1_psm.onnx)接收处理好的目标。推理时两者都无需加载世界模型和 PSM 预测器。
 
-直行时看前向速度，转向时看偏航角速度。虚线是指令，实线是最近 0.2 秒的实测均值。下表用每一步的原始数据计算均方根误差，计入起步、换速、转弯和制动过程。
+## 📋 交卷，看看成绩
 
-| 版本与策略来源 | 前向误差 (m/s) | 横向误差 (m/s) | 偏航角速度误差 (rad/s) | 完成时长 |
-| --- | ---: | ---: | ---: | ---: |
-| [11300 · 11150 轮 EMA](models/11300/verification.json) | 0.1354 | 0.0546 | 0.0988 | 20.0 秒 |
-| [10900 · 10650 轮 EMA](models/10900/verification.json) | 0.1400 | 0.0538 | 0.0985 | 20.0 秒 |
+两版都走完了 20 秒，全程没有跌倒。下表用全部 1,000 个控制步的原始数据计算均方根误差（RMSE），起步、转弯、刹车都算，数值越小越好。
 
-两版都全程未跌倒。11300 版在这条路线上前向误差较低，10900 版的横向和转向误差略低。这里只测了单次平地仿真，无法据此判断外力抗扰能力或实机表现。
+| 检查点 · 策略来源 | 前向误差 (m/s) | 横向误差 (m/s) | 偏航角速度误差 (rad/s) |
+| --- | ---: | ---: | ---: |
+| [11300 · 11150 轮 EMA](models/11300/verification.json) | **0.1354** | 0.0546 | 0.0988 |
+| [10900 · 10650 轮 EMA](models/10900/verification.json) | 0.1400 | **0.0538** | **0.0985** |
 
-## 训练和部署
+这条路上，11300 版前向跟得更准，10900 版横向和转向误差略低。这里只测了一次平地仿真，外力抗扰和实机表现还要另测。
 
-- [世界模型](src/instanttrack/psm/learning.py)从仿真采样学习动力学和足部接触。策略通过可微的多步预测直接优化速度跟踪、落脚载荷、滑脚、姿态与平衡等目标，训练中不使用 PPO。
-- [PSM 风格预测器](src/instanttrack/psm/style.py)根据 25 帧下肢历史和指令提供风格参考。策略使用独立的 10 帧观测历史。推理时无需加载世界模型或风格预测器。
-- [集成控制器](models/11300/g1_control.onnx)带直行航向反馈和停车处理。[纯策略](models/11300/g1_psm.onnx)接收已处理的目标。两个版本均提供可续训的 PyTorch 检查点。
-
-[复现说明](docs/reproduce.md)包含输入输出、ONNX 导出与视频渲染命令。[中文实验记录](docs/psm_g1.md)包含预测器获取方式、训练设置、历次实验和续训命令。
+[11300](models/11300) 和 [10900](models/10900) 都带可续训的 PyTorch 检查点。想给 G1 拍下一条，可以看[导出与渲染指南](docs/reproduce.md)。想继续训练，可以翻翻[中文实验记录](docs/psm_g1.md)。
 
 ## 致谢
 
