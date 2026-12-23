@@ -1,0 +1,27 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.ruff_cache/
+.pytest_cache/
+build/
+dist/
+/data/
+/logs/
+/weights/
+*.pt
+*.pth
+*.onnx
+*.mp4
+*.npz
+*.log
+
+# Only the two reviewed releases and the short demonstration are public.
+!/models/11300/iter_011300.pt
+!/models/10900/iter_010900.pt
+!/models/11300/g1_*.onnx
+!/models/10900/g1_*.onnx
+!/media/g1-super-psm.mp4
+/README.local.md
+/artifacts/
+*.mjb
